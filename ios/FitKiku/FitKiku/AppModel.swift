@@ -64,9 +64,12 @@ final class AppModel: ObservableObject {
     var shouldExpandDeliveryForDemo = false
 
     #if DEBUG
-    private init(syntheticDemoDefaults defaults: UserDefaults) {
+    private init(
+        syntheticDemoDefaults defaults: UserDefaults,
+        keychainService: String = "com.kikuai.fitkiku.synthetic-demo"
+    ) {
         self.defaults = defaults
-        keychain = KeychainStore(service: "com.kikuai.fitkiku.synthetic-demo")
+        keychain = KeychainStore(service: keychainService)
         deleteCredential = {}
         persistPrivateShareURL = { _ in }
         cleanupPrivateShareURL = {}
@@ -949,6 +952,29 @@ extension AppModel {
         let defaults = UserDefaults(suiteName: suiteName)!
         self.init(syntheticDemoDefaults: defaults)
         apply(syntheticDemo: scenario)
+    }
+
+    enum UnitTestHostConfigurationError: Error {
+        case invalidIdentifier
+    }
+
+    static func unitTestHostIdentifier(environment: [String: String]) throws -> UUID? {
+        if let rawIdentifier = environment["FITKIKU_TEST_HOST_ID"] {
+            guard let identifier = UUID(uuidString: rawIdentifier) else {
+                throw UnitTestHostConfigurationError.invalidIdentifier
+            }
+            return identifier
+        }
+        return environment["XCTestConfigurationFilePath"] == nil ? nil : UUID()
+    }
+
+    static func isolatedUnitTestHost(identifier: UUID) -> AppModel {
+        let namespace = "com.kikuai.fitkiku.unit-test-host.\(identifier.uuidString)"
+        guard let defaults = UserDefaults(suiteName: namespace) else {
+            fatalError("Cannot create isolated unit test preferences")
+        }
+        // Construction only: this inert host never reads or writes Keychain.
+        return AppModel(syntheticDemoDefaults: defaults, keychainService: namespace)
     }
 
     static func syntheticDemo(_ scenario: DemoScenario) -> AppModel {

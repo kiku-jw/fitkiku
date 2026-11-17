@@ -154,6 +154,18 @@ xcodebuild \
 Keep normal Simulator ad-hoc signing enabled. Disabling code signing removes
 the Keychain entitlement and invalidates protected-store tests.
 
+DEBUG XCTest startup uses an isolated, inert host before demo or normal app
+composition. It has UUID-scoped preferences and a separate Keychain service
+name, with no Health reader, sync coordinator, outbox, or live transport.
+Tests construct their own explicitly injected models.
+
+For headless automation, put a fresh UUID in `FITKIKU_TEST_HOST_ID` in both
+`EnvironmentVariables` and `TestingEnvironmentVariables` of the generated
+`.xctestrun` target before launch. Keep that file beside the original so
+`__TESTROOT__` resolves correctly. Invalid IDs stop startup; the selector and
+host factory are excluded from Release. These tests do not qualify physical
+Health authorization or background delivery.
+
 The submitted build-3 source has passed 68/68 full Simulator tests, Release
 analysis, archive inspection, and the physical reviewer flow. The earlier
 fixed server-first window was closed without enough elapsed evidence;

@@ -143,6 +143,7 @@ private actor PairingTestTransport: AppTransport {
     private var ingestStartedContinuation: CheckedContinuation<Void, Never>?
     private var lastPairTimezone: String?
     private var ingestedTimezones: [String] = []
+    private var ingestedSnapshots: [(snapshot: HealthSnapshotPayload, credential: String)] = []
 
     func pair(baseURL _: URL, code _: String, installationID _: String) async throws -> String {
         "legacy-device-credential"
@@ -158,11 +159,12 @@ private actor PairingTestTransport: AppTransport {
 
     func ingest(
         baseURL _: URL,
-        credential _: String,
+        credential: String,
         snapshot: HealthSnapshotPayload
     ) async throws -> String {
         ingestCount += 1
         ingestedTimezones.append(snapshot.timezone)
+        ingestedSnapshots.append((snapshot, credential))
         if shouldBlockIngest {
             await withCheckedContinuation { continuation in
                 ingestContinuation = continuation
@@ -332,6 +334,10 @@ private actor PairingTestTransport: AppTransport {
 
     func pairedTimezone() -> String? {
         lastPairTimezone
+    }
+
+    func capturedIngests() -> [(snapshot: HealthSnapshotPayload, credential: String)] {
+        ingestedSnapshots
     }
 
     func snapshotTimezones() -> [String] {
@@ -1248,6 +1254,179 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(repeatedReads, 2)
         XCTAssertEqual(repeatedCounts.ingest, 2)
         XCTAssertFalse(model.isSyntheticDemo)
+    }
+
+    @MainActor
+    func testXCTestAppDelegateCreatesIsolatedInertHosts() async throws {
+        #if DEBUG
+        let identifier = UUID()
+        XCTAssertEqual(try AppModel.unitTestHostIdentifier(environment: [
+            "FITKIKU_TEST_HOST_ID": identifier.uuidString,
+            "FITKIKU_DEMO_SCENARIO": "current"
+        ]), identifier)
+        XCTAssertThrowsError(try AppModel.unitTestHostIdentifier(environment: [
+            "FITKIKU_TEST_HOST_ID": "invalid", "XCTestConfigurationFilePath": "synthetic"
+        ]))
+        XCTAssertNotNil(try AppModel.unitTestHostIdentifier(environment: [
+            "XCTestConfigurationFilePath": "synthetic"
+        ]))
+        XCTAssertNil(try AppModel.unitTestHostIdentifier(environment: [:]))
+        XCTAssertNotNil(try AppModel.unitTestHostIdentifier(environment: ProcessInfo.processInfo.environment))
+        let first = FitKikuAppDelegate().model
+        let second = AppModel.isolatedUnitTestHost(identifier: UUID())
+        func stored<T>(_ name: String, in value: Any, as _: T.Type) throws -> T {
+            try XCTUnwrap(Mirror(reflecting: value).children.first { $0.label == name }?.value as? T)
+        }
+        let firstDefaults = try stored("defaults", in: first, as: UserDefaults.self)
+        let secondDefaults = try stored("defaults", in: second, as: UserDefaults.self)
+        let firstKeychain = try stored("keychain", in: first, as: KeychainStore.self)
+        let secondKeychain = try stored("keychain", in: second, as: KeychainStore.self)
+        let firstService = try stored("service", in: firstKeychain, as: String.self)
+        let secondService = try stored("service", in: secondKeychain, as: String.self)
+        let prefix = "com.kikuai.fitkiku.unit-test-host."
+        XCTAssertTrue(firstService.hasPrefix(prefix))
+        XCTAssertTrue(secondService.hasPrefix(prefix))
+        XCTAssertNotNil(UUID(uuidString: String(firstService.dropFirst(prefix.count))))
+        XCTAssertNotNil(UUID(uuidString: String(secondService.dropFirst(prefix.count))))
+        XCTAssertNotEqual(firstService, secondService)
+        defer {
+            firstDefaults.removePersistentDomain(forName: firstService)
+            secondDefaults.removePersistentDomain(forName: secondService)
+        }
+        XCTAssertFalse(firstDefaults === secondDefaults)
+        firstDefaults.set("isolated-test-value", forKey: "unit-test-isolation")
+        XCTAssertNil(secondDefaults.string(forKey: "unit-test-isolation"))
+        for model in [first, second] {
+            let properties = Mirror(reflecting: model).children
+            for name in ["health", "coordinator"] {
+                let property = try XCTUnwrap(properties.first { $0.label == name })
+                XCTAssertEqual(Mirror(reflecting: property.value).children.count, 0)
+            }
+            let transport = try XCTUnwrap(properties.first { $0.label == "transport" })
+            XCTAssertEqual(String(describing: type(of: transport.value)), "SyntheticDemoTransport")
+            await model.restore()
+            await model.retryDeferredObserverSyncAfterUnlock()
+            XCTAssertTrue(model.isSyntheticDemo)
+            XCTAssertFalse(model.isPaired)
+            XCTAssertFalse(model.healthAccessRequested)
+            XCTAssertFalse(model.isBusy)
+            XCTAssertTrue(model.serverAddress.isEmpty)
+            XCTAssertTrue(model.lastResults.isEmpty)
+            XCTAssertNil(model.deliveryStatus)
+            XCTAssertNil(model.today)
+            XCTAssertNil(model.lastSyncAt)
+        }
+        #endif
+    }
+
+    @MainActor
+    func testForegroundRestoreWinsOverlapWithUnlockRetry() async throws {
+        let protectedData = ProtectedDataAvailabilityProbe(true)
+        let harness = try makeColdObserverHarness(protectedData: protectedData)
+        defer { harness.cleanup() }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: harness.suiteName))
+        await harness.model.restore()
+        let baselineReads = await harness.health.dayReads()
+        let baselineUploads = await harness.transport.capturedIngests().count
+        harness.health.setSyntheticSteps(1000)
+        protectedData.setAvailable(false)
+        await harness.health.triggerObserver()
+        XCTAssertTrue(defaults.bool(forKey: "healthkit.deferred-observer-sync"))
+        protectedData.setAvailable(true)
+        await harness.transport.blockIngest()
+
+        let foreground = Task { await harness.model.restore() }
+        await harness.transport.waitForBlockedIngest()
+        await harness.model.retryDeferredObserverSyncAfterUnlock()
+        XCTAssertTrue(defaults.bool(forKey: "healthkit.deferred-observer-sync"))
+        await harness.transport.releaseIngest()
+        await foreground.value
+        XCTAssertFalse(defaults.bool(forKey: "healthkit.deferred-observer-sync"))
+        let reads = await harness.health.dayReads()
+        let uploads = Array(await harness.transport.capturedIngests().dropFirst(baselineUploads))
+        XCTAssertEqual(reads - baselineReads, 9)
+        XCTAssertEqual(uploads.count, 7)
+        try assertSyntheticOverlapUploads(uploads, baselineDayCount: 7)
+        await harness.model.retryDeferredObserverSyncAfterUnlock()
+        let repeatedReads = await harness.health.dayReads()
+        let repeatedUploads = await harness.transport.capturedIngests().count
+        XCTAssertEqual(repeatedReads, reads)
+        XCTAssertEqual(repeatedUploads, baselineUploads + 7)
+    }
+
+    @MainActor
+    func testUnlockRetryWinsOverlapWithForegroundRestore() async throws {
+        let protectedData = ProtectedDataAvailabilityProbe(true)
+        let harness = try makeColdObserverHarness(protectedData: protectedData)
+        defer { harness.cleanup() }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: harness.suiteName))
+        await harness.model.restore()
+        let baselineReads = await harness.health.dayReads()
+        let baselineUploads = await harness.transport.capturedIngests().count
+        harness.health.setSyntheticSteps(1000)
+        protectedData.setAvailable(false)
+        await harness.health.triggerObserver()
+        XCTAssertTrue(defaults.bool(forKey: "healthkit.deferred-observer-sync"))
+        protectedData.setAvailable(true)
+        await harness.transport.blockIngest()
+
+        let unlock = Task { await harness.model.retryDeferredObserverSyncAfterUnlock() }
+        await harness.transport.waitForBlockedIngest()
+        await harness.model.restore()
+        XCTAssertTrue(defaults.bool(forKey: "healthkit.deferred-observer-sync"))
+        XCTAssertTrue(harness.model.lastResults.isEmpty)
+        await harness.transport.releaseIngest()
+        await unlock.value
+        XCTAssertFalse(defaults.bool(forKey: "healthkit.deferred-observer-sync"))
+        let overlapReads = await harness.health.dayReads()
+        let overlapUploads = Array(await harness.transport.capturedIngests().dropFirst(baselineUploads))
+        XCTAssertEqual(overlapReads - baselineReads, 4)
+        XCTAssertEqual(overlapUploads.count, 2)
+        try assertSyntheticOverlapUploads(overlapUploads, baselineDayCount: 2)
+
+        await harness.model.restore()
+        let catchupReads = await harness.health.dayReads()
+        let allUploads = Array(await harness.transport.capturedIngests().dropFirst(baselineUploads))
+        XCTAssertEqual(catchupReads - overlapReads, 9)
+        XCTAssertEqual(allUploads.count - overlapUploads.count, 5)
+        try assertSyntheticOverlapUploads(allUploads, baselineDayCount: 7)
+        XCTAssertFalse(defaults.bool(forKey: "healthkit.deferred-observer-sync"))
+    }
+
+    private func assertSyntheticOverlapUploads(
+        _ uploads: [(snapshot: HealthSnapshotPayload, credential: String)],
+        baselineDayCount: Int,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        XCTAssertEqual(Set(uploads.map { $0.snapshot.localDate }).count, baselineDayCount, file: file, line: line)
+        XCTAssertEqual(Set(uploads.map { "\($0.snapshot.localDate):\($0.snapshot.syncRevision)" }).count,
+                       uploads.count, file: file, line: line)
+        XCTAssertEqual(Set(uploads.map { $0.snapshot.idempotencyKey }).count, uploads.count, file: file, line: line)
+        for (snapshot, credential) in uploads {
+            XCTAssertEqual(credential, "synthetic-device-credential", file: file, line: line)
+            XCTAssertEqual(snapshot.metrics.steps, 1000, file: file, line: line)
+            XCTAssertEqual(snapshot.coverage.steps, .complete, file: file, line: line)
+            XCTAssertEqual(snapshot.syncRevision, 2, file: file, line: line)
+            let expectedSummary = DaySummary(
+                localDate: snapshot.localDate, timezone: snapshot.timezone, steps: 1000,
+                stepsCoverage: .complete, sleepIntervals: [], sleepCoverage: .unknown, sources: []
+            )
+            let expected = try expectedSummary.unsignedSnapshot(
+                installationID: snapshot.deviceInstallationID, revision: 2,
+                generatedAt: Date(timeIntervalSince1970: 0)
+            )
+            let unsigned = UnsignedHealthSnapshot(
+                schemaVersion: expected.schemaVersion,
+                deviceInstallationID: expected.deviceInstallationID,
+                localDate: expected.localDate, timezone: expected.timezone,
+                syncRevision: expected.syncRevision, generatedAt: snapshot.generatedAt,
+                idempotencyKey: expected.idempotencyKey, metrics: expected.metrics,
+                coverage: expected.coverage, sleepIntervals: expected.sleepIntervals,
+                workouts: expected.workouts, sources: expected.sources
+            )
+            XCTAssertEqual(snapshot, try SnapshotSigner.sign(unsigned, credential: credential), file: file, line: line)
+        }
     }
 
     @MainActor
