@@ -22,16 +22,18 @@ struct ContentView: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(spacing: 24) {
+                    VStack(alignment: .leading, spacing: 24) {
                         if isReviewingConnection {
                             pairingCard
                         } else {
                             stageHeader
                             stageCard
                             if model.healthAccessRequested {
+                                Divider()
                                 summaries
                             }
                             if model.isPaired && model.healthAccessRequested {
+                                Divider()
                                 syncCard
                                     .id("delivery")
                             }
@@ -44,10 +46,11 @@ struct ContentView: View {
                         #endif
                     }
                     .frame(maxWidth: 620)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 20)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 24)
+                    .frame(maxWidth: .infinity)
                 }
-                .background(Color(.systemGroupedBackground))
+                .background(Color(.systemBackground))
                 .scrollDismissesKeyboard(.interactively)
                 .task {
                     guard let target = model.demoScrollTarget else { return }
@@ -56,8 +59,6 @@ struct ContentView: View {
             }
             .navigationTitle("FitKiku")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Color(.systemGroupedBackground), for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
             .tint(Color.fitKikuAccent)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -111,12 +112,13 @@ struct ContentView: View {
             } else {
                 Label("Connected", systemImage: "checkmark.circle.fill")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Color.fitKikuSuccess)
             }
 
             Text(LocalizedStringKey(presentationStage.title))
-                .font(.largeTitle.bold())
+                .font(.largeTitle.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
 
             Text(stageSubtitle)
                 .font(.title3)
@@ -158,22 +160,25 @@ struct ContentView: View {
     }
 
     private var pairingCard: some View {
-        card {
-            VStack(alignment: .leading, spacing: 16) {
-                if model.localCredentialCleanupPending {
-                    cleanupRecovery
-                } else if let consent = model.pendingAgentConsent {
-                    agentConsentCard(consent)
-                } else if let recovery = model.pendingLegacyPairing {
-                    legacyConsentCard(recovery)
-                } else {
+        Group {
+            if isReviewingConnection {
+                card {
+                    if model.localCredentialCleanupPending {
+                        cleanupRecovery
+                    } else if let consent = model.pendingAgentConsent {
+                        agentConsentCard(consent)
+                    } else if let recovery = model.pendingLegacyPairing {
+                        legacyConsentCard(recovery)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 16) {
                     Button {
                         Task { await model.beginHostedConnection() }
                     } label: {
                         actionLabel("Get started", systemImage: "message.fill")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .foregroundStyle(Color.fitKikuPrimaryForeground)
+                    .modifier(FitKikuPrimaryAction())
                     .disabled(model.isBusy)
 
                     ViewThatFits(in: .horizontal) {
@@ -389,233 +394,220 @@ struct ContentView: View {
     }
 
     private var chatGPTCard: some View {
-        card {
-            VStack(alignment: .leading, spacing: 14) {
-                if let shareURL = model.privateShareURL {
-                    if copiedSetupPrompt {
-                        Label("Copied. Paste it into ChatGPT.", systemImage: "checkmark.circle.fill")
-                            .font(.headline)
-                            .foregroundStyle(.green)
+        VStack(alignment: .leading, spacing: 14) {
+            if let shareURL = model.privateShareURL {
+                if copiedSetupPrompt {
+                    Label("Copied. Paste it into ChatGPT.", systemImage: "checkmark.circle.fill")
+                        .font(.headline)
+                        .foregroundStyle(Color.fitKikuSuccess)
 
-                        Link(destination: FitKikuLinks.chatGPT) {
-                            actionLabel("Open ChatGPT", systemImage: "arrow.up.right.square")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .foregroundStyle(Color.fitKikuPrimaryForeground)
-
-                        Button {
-                            copyChatGPTPrompt(shareURL)
-                        } label: {
-                            actionLabel("Copy again", systemImage: "doc.on.doc")
-                        }
-                        .buttonStyle(.bordered)
-                    } else {
-                        Button {
-                            copyChatGPTPrompt(shareURL)
-                        } label: {
-                            actionLabel(FitKikuChatPrompt.buttonTitle, systemImage: "doc.on.doc")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .foregroundStyle(Color.fitKikuPrimaryForeground)
-                        .disabled(model.isBusy)
+                    Link(destination: FitKikuLinks.chatGPT) {
+                        actionLabel("Open ChatGPT", systemImage: "arrow.up.right.square")
                     }
+                    .modifier(FitKikuPrimaryAction())
 
-                    ShareLink(item: FitKikuChatPrompt.message(shareURL: shareURL)) {
-                        actionLabel("Share with another AI", systemImage: "square.and.arrow.up")
+                    Button {
+                        copyChatGPTPrompt(shareURL)
+                    } label: {
+                        actionLabel("Copy again", systemImage: "doc.on.doc")
                     }
                     .buttonStyle(.bordered)
-                    .disabled(model.isBusy)
-
-                    Label("The message contains your private link.", systemImage: "lock.shield")
-                    .font(.footnote)
-                    .foregroundStyle(Color.fitKikuSecondaryText)
                 } else {
                     Button {
-                        Task { await model.createPrivateShareLink() }
+                        copyChatGPTPrompt(shareURL)
                     } label: {
-                        actionLabel("Create my private link", systemImage: "link.badge.plus")
+                        actionLabel(FitKikuChatPrompt.buttonTitle, systemImage: "doc.on.doc")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .foregroundStyle(Color.fitKikuPrimaryForeground)
+                    .modifier(FitKikuPrimaryAction())
                     .disabled(model.isBusy)
                 }
+
+                ShareLink(item: FitKikuChatPrompt.message(shareURL: shareURL)) {
+                    actionLabel("Share with another AI", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(.bordered)
+                .disabled(model.isBusy)
+
+                Label("The message contains your private link.", systemImage: "lock.shield")
+                    .font(.footnote)
+                    .foregroundStyle(Color.fitKikuSecondaryText)
+            } else {
+                Button {
+                    Task { await model.createPrivateShareLink() }
+                } label: {
+                    actionLabel("Create my private link", systemImage: "link.badge.plus")
+                }
+                .modifier(FitKikuPrimaryAction())
+                .disabled(model.isBusy)
             }
         }
     }
 
     private var readyCard: some View {
-        card {
-            VStack(alignment: .leading, spacing: 14) {
-                Label("Latest data received", systemImage: "checkmark.circle.fill")
-                    .font(.headline)
-                    .foregroundStyle(.green)
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Latest data received", systemImage: "checkmark.circle.fill")
+                .font(.headline)
+                .foregroundStyle(Color.fitKikuSuccess)
 
-                Link(destination: FitKikuLinks.chatGPT) {
-                    actionLabel("Open ChatGPT", systemImage: "arrow.up.right.square")
-                }
-                .buttonStyle(.borderedProminent)
-                .foregroundStyle(Color.fitKikuPrimaryForeground)
+            Link(destination: FitKikuLinks.chatGPT) {
+                actionLabel("Open ChatGPT", systemImage: "arrow.up.right.square")
+            }
+            .modifier(FitKikuPrimaryAction())
 
-                if let shareURL = model.privateShareURL {
-                    Button {
-                        copyChatGPTPrompt(shareURL)
-                    } label: {
-                        actionLabel("Copy setup message", systemImage: "doc.on.doc")
-                    }
-                    .buttonStyle(.bordered)
+            if let shareURL = model.privateShareURL {
+                Button {
+                    copyChatGPTPrompt(shareURL)
+                } label: {
+                    actionLabel("Copy setup message", systemImage: "doc.on.doc")
                 }
+                .buttonStyle(.bordered)
             }
         }
     }
 
     private var healthAccessCard: some View {
-        card {
-            VStack(alignment: .leading, spacing: 14) {
-                if !model.healthAccessRequested {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 18) {
-                            Label("Steps", systemImage: "figure.walk")
-                            Label("Sleep", systemImage: "bed.double.fill")
-                        }
-                        VStack(alignment: .leading, spacing: 10) {
-                            Label("Steps", systemImage: "figure.walk")
-                            Label("Sleep", systemImage: "bed.double.fill")
-                        }
+        VStack(alignment: .leading, spacing: 14) {
+            if !model.healthAccessRequested {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 18) {
+                        Label("Steps", systemImage: "figure.walk")
+                        Label("Sleep", systemImage: "bed.double.fill")
                     }
-                    .font(.headline)
-
-                    Button {
-                        Task { await model.requestHealthAccess() }
-                    } label: {
-                        actionLabel("Continue to Health", systemImage: "heart.fill")
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("Steps", systemImage: "figure.walk")
+                        Label("Sleep", systemImage: "bed.double.fill")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .foregroundStyle(Color.fitKikuPrimaryForeground)
-                    .disabled(model.isBusy)
-                } else {
-                    Label("Read-only access requested", systemImage: "checkmark.circle.fill")
-                        .font(.headline)
-                        .foregroundStyle(.green)
                 }
+                .font(.headline)
+
+                Button {
+                    Task { await model.requestHealthAccess() }
+                } label: {
+                    actionLabel("Continue to Health", systemImage: "heart.fill")
+                }
+                .modifier(FitKikuPrimaryAction())
+                .disabled(model.isBusy)
+            } else {
+                Label("Read-only access requested", systemImage: "checkmark.circle.fill")
+                    .font(.headline)
+                    .foregroundStyle(Color.fitKikuSuccess)
             }
         }
     }
 
-    @ViewBuilder
     private var summaries: some View {
-        card {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("On this iPhone")
-                    .font(.headline)
-                CompactDaySummaryRow(title: "Today", summary: model.today)
-                Divider()
-                CompactDaySummaryRow(title: "Yesterday", summary: model.yesterday)
-                    .id("yesterday")
-            }
-            .id("summaries")
+        VStack(alignment: .leading, spacing: 14) {
+            Text("On this iPhone")
+                .font(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            CompactDaySummaryRow(title: "Today", summary: model.today)
+            Divider()
+            CompactDaySummaryRow(title: "Yesterday", summary: model.yesterday)
+                .id("yesterday")
         }
+        .id("summaries")
     }
 
     private var syncCard: some View {
-        card {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: deliveryStatusSymbol)
-                        .font(.title3)
-                        .foregroundStyle(deliveryStatusColor)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(LocalizedStringKey(deliveryStatusTitle))
-                            .font(.headline)
-                        Text(connectionStatusSummary)
-                            .font(.subheadline)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: deliveryStatusSymbol)
+                    .font(.title3)
+                    .foregroundStyle(deliveryStatusColor)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(LocalizedStringKey(deliveryStatusTitle))
+                        .font(.title3.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(connectionStatusSummary)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.fitKikuSecondaryText)
+                }
+            }
+            .accessibilityElement(children: .combine)
+
+            Button {
+                Task { await model.syncNow() }
+            } label: {
+                actionLabel(
+                    model.isBusy ? "Syncing…" : "Sync now",
+                    systemImage: "arrow.triangle.2.circlepath"
+                )
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .disabled(model.isBusy || !model.healthAccessRequested)
+
+            DisclosureGroup("Details", isExpanded: $showDeliveryDetails) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let lastSyncAt = model.lastSyncAt {
+                        deliveryStatusLine(
+                            "Last sync",
+                            date: lastSyncAt,
+                            emptyText: "Not synced yet"
+                        )
+                    }
+                    if let delivery = model.deliveryStatus {
+                        deliveryStatusLine(
+                            "Server confirmed",
+                            date: delivery.lastServerReceivedAt,
+                            emptyText: "Waiting for first sync"
+                        )
+                        deliveryStatusLine(
+                            "Agent fetched",
+                            date: delivery.lastAgentFetchedAt,
+                            emptyText: "Not fetched yet"
+                        )
+                        if let latestLocalDate = delivery.latestLocalDate,
+                           let coverage = delivery.latestCoverage
+                        {
+                            detailRow(
+                                "Latest server day",
+                                value: String(
+                                    format: String(localized: "%@ · Steps %@, Sleep %@"),
+                                    locale: Locale.current,
+                                    latestLocalDate,
+                                    coverage.steps.localizedLabel,
+                                    coverage.sleep.localizedLabel
+                                )
+                            )
+                        }
+                        Text(
+                            delivery.missingLocalDates.isEmpty
+                                ? String(localized: "Recent server days are present.")
+                                : String(
+                                    format: String(localized: "Missing recent server days: %@"),
+                                    locale: Locale.current,
+                                    delivery.missingLocalDates.joined(separator: ", ")
+                                )
+                        )
+                        .font(.caption)
+                        .foregroundStyle(
+                            delivery.missingLocalDates.isEmpty ? Color.fitKikuSecondaryText : Color.fitKikuWarning
+                        )
+                    } else {
+                        Text("Delivery has not been checked yet.")
+                            .font(.caption)
+                            .foregroundStyle(Color.fitKikuSecondaryText)
+                    }
+
+                    if let deliveryError = model.deliveryStatusError {
+                        Label {
+                            Text(deliveryError)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle")
+                        }
+                            .font(.caption)
+                            .foregroundStyle(Color.fitKikuWarning)
+                    }
+
+                    if let status = model.statusMessage {
+                        Text(status)
+                            .font(.caption)
                             .foregroundStyle(Color.fitKikuSecondaryText)
                     }
                 }
-                .accessibilityElement(children: .combine)
-
-                Button {
-                    Task { await model.syncNow() }
-                } label: {
-                    actionLabel(
-                        model.isBusy ? "Syncing…" : "Sync now",
-                        systemImage: "arrow.triangle.2.circlepath"
-                    )
-                }
-                .buttonStyle(.bordered)
-                .disabled(model.isBusy || !model.healthAccessRequested)
-
-                DisclosureGroup("Details", isExpanded: $showDeliveryDetails) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if let lastSyncAt = model.lastSyncAt {
-                            deliveryStatusLine(
-                                "Last sync",
-                                date: lastSyncAt,
-                                emptyText: "Not synced yet"
-                            )
-                        }
-                        if let delivery = model.deliveryStatus {
-                            deliveryStatusLine(
-                                "Server confirmed",
-                                date: delivery.lastServerReceivedAt,
-                                emptyText: "Waiting for first sync"
-                            )
-                            deliveryStatusLine(
-                                "Agent fetched",
-                                date: delivery.lastAgentFetchedAt,
-                                emptyText: "Not fetched yet"
-                            )
-                            if let latestLocalDate = delivery.latestLocalDate,
-                               let coverage = delivery.latestCoverage
-                            {
-                                detailRow(
-                                    "Latest server day",
-                                    value: String(
-                                        format: String(localized: "%@ · Steps %@, Sleep %@"),
-                                        locale: Locale.current,
-                                        latestLocalDate,
-                                        coverage.steps.localizedLabel,
-                                        coverage.sleep.localizedLabel
-                                    )
-                                )
-                            }
-                            Text(
-                                delivery.missingLocalDates.isEmpty
-                                    ? String(localized: "Recent server days are present.")
-                                    : String(
-                                        format: String(localized: "Missing recent server days: %@"),
-                                        locale: Locale.current,
-                                        delivery.missingLocalDates.joined(separator: ", ")
-                                    )
-                            )
-                            .font(.caption)
-                            .foregroundStyle(
-                                delivery.missingLocalDates.isEmpty ? Color.fitKikuSecondaryText : Color.orange
-                            )
-                        } else {
-                            Text("Delivery has not been checked yet.")
-                                .font(.caption)
-                                .foregroundStyle(Color.fitKikuSecondaryText)
-                        }
-
-                        if let deliveryError = model.deliveryStatusError {
-                            Label {
-                                Text(deliveryError)
-                            } icon: {
-                                Image(systemName: "exclamationmark.triangle")
-                            }
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-
-                        if let status = model.statusMessage {
-                            Text(status)
-                                .font(.caption)
-                                .foregroundStyle(Color.fitKikuSecondaryText)
-                        }
-                    }
-                    .padding(.top, 10)
-                }
+                .padding(.top, 10)
             }
         }
     }
@@ -665,6 +657,8 @@ struct ContentView: View {
 
     private func actionLabel(_ title: String, systemImage: String) -> some View {
         Label(LocalizedStringKey(title), systemImage: systemImage)
+            .font(.body.weight(.semibold))
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, minHeight: minimumControlHeight)
     }
 
@@ -756,13 +750,13 @@ struct ContentView: View {
     }
 
     private var deliveryStatusColor: Color {
-        if model.deliveryStatusError != nil { return .orange }
+        if model.deliveryStatusError != nil { return Color.fitKikuWarning }
         guard let delivery = model.deliveryStatus else { return Color.fitKikuSecondaryText }
         switch delivery.dataFreshness {
         case .current:
-            return delivery.hasCurrentAgentRead ? .green : Color.fitKikuAccent
+            return delivery.hasCurrentAgentRead ? Color.fitKikuSuccess : Color.fitKikuAccent
         case .stale:
-            return .orange
+            return Color.fitKikuWarning
         case .unknown:
             return Color.fitKikuSecondaryText
         }
@@ -929,7 +923,7 @@ private struct SettingsView: View {
                     Section("Private AI link") {
                         if model.privateShareURL != nil {
                             Label("Private link ready", systemImage: "link.circle.fill")
-                                .foregroundStyle(.green)
+                                .foregroundStyle(Color.fitKikuSuccess)
                             Text("Anyone with the link can read your recent Steps and Sleep. It cannot write to Apple Health or access other categories.")
                             .font(.footnote)
                             .foregroundStyle(Color.fitKikuSecondaryText)
@@ -1188,6 +1182,24 @@ private extension CoverageState {
     }
 }
 
+private struct FitKikuPrimaryAction: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        Group {
+            if #available(iOS 26.0, *), !reduceTransparency, contrast != .increased {
+                content.buttonStyle(.glassProminent)
+            } else {
+                content.buttonStyle(.borderedProminent)
+            }
+        }
+        .buttonBorderShape(.capsule)
+        .tint(Color.fitKikuAccent)
+        .foregroundStyle(Color.fitKikuPrimaryForeground)
+    }
+}
+
 private extension Color {
     static var fitKikuAccent: Color {
         Color.primary
@@ -1200,6 +1212,22 @@ private extension Color {
     static var fitKikuSecondaryText: Color {
         Color.primary.opacity(0.68)
     }
+
+    static var fitKikuSuccess: Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? .systemGreen
+                : UIColor(red: 0.07, green: 0.42, blue: 0.24, alpha: 1)
+        })
+    }
+
+    static var fitKikuWarning: Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? .systemOrange
+                : UIColor(red: 0.55, green: 0.30, blue: 0.04, alpha: 1)
+        })
+    }
 }
 
 private struct CompactDaySummaryRow: View {
@@ -1210,10 +1238,10 @@ private struct CompactDaySummaryRow: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 Text(LocalizedStringKey(title))
-                    .font(.headline)
+                    .font(.subheadline.weight(.semibold))
                 Spacer(minLength: 12)
                 Text(summary?.localDate ?? String(localized: "Not available"))
-                    .font(.caption.monospaced())
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(Color.fitKikuSecondaryText)
             }
 
@@ -1240,7 +1268,7 @@ private struct CompactDaySummaryRow: View {
                 if summary.stepsCoverage != .complete || summary.sleepCoverage != .complete {
                     Label("Some data is incomplete", systemImage: "exclamationmark.circle")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.fitKikuWarning)
                 }
             } else {
                 Label("No Health summary is available yet", systemImage: "clock")
@@ -1266,7 +1294,7 @@ private struct CompactDaySummaryRow: View {
                 .font(.caption)
                 .foregroundStyle(Color.fitKikuSecondaryText)
             Text(value)
-                .font(.headline.weight(.semibold))
+                .font(.title2.weight(.semibold).monospacedDigit())
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
