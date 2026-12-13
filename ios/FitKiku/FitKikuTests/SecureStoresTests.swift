@@ -52,10 +52,25 @@ final class SecureStoresTests: XCTestCase {
 
         try store.saveCredential("first-synthetic-credential")
         XCTAssertEqual(try store.credential(), "first-synthetic-credential")
-        try store.saveCredential("rotated-synthetic-credential")
+        let legacy = try XCTUnwrap(store.connection())
+        XCTAssertEqual(legacy.credential, "first-synthetic-credential")
+        XCTAssertNil(legacy.metadata)
+
+        try store.saveCredential(
+            "rotated-synthetic-credential",
+            metadata: KeychainStore.ConnectionMetadata(
+                serverAddress: "https://fitkiku.example",
+                timezoneIdentifier: "Europe/Paris"
+            )
+        )
         XCTAssertEqual(try store.credential(), "rotated-synthetic-credential")
+        let connection = try XCTUnwrap(store.connection())
+        XCTAssertEqual(connection.credential, "rotated-synthetic-credential")
+        XCTAssertEqual(connection.metadata?.serverAddress, "https://fitkiku.example")
+        XCTAssertEqual(connection.metadata?.timezoneIdentifier, "Europe/Paris")
         try store.deleteCredential()
         XCTAssertNil(try store.credential())
+        XCTAssertNil(try store.connection())
     }
 
     func testProtectedOutboxRoundTrip() async throws {

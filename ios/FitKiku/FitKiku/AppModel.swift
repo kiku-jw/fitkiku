@@ -140,11 +140,11 @@ final class AppModel: ObservableObject {
                     forKey: DefaultsKey.localCredentialCleanupPending
                 )
                     ? nil
-                    : Self.launchConfiguration(
+                    : (try? Self.storedConfiguration(
                         keychain: keychain,
                         serverAddress: storedServerAddress,
                         timezoneIdentifier: storedConnectionTimezone
-                    )
+                    ))
             )
             self.coordinator = coordinator
             setupError = nil
@@ -191,28 +191,17 @@ final class AppModel: ObservableObject {
         healthAccessRequested = defaults.bool(forKey: DefaultsKey.healthAccessRequested)
         lastSyncAt = defaults.object(forKey: DefaultsKey.lastSyncAt) as? Date
         do {
-            guard let credential = try keychain.credential(),
-                  !serverAddress.isEmpty,
-                  let coordinator
+            guard let coordinator,
+                  let configuration = try Self.storedConfiguration(
+                      keychain: keychain,
+                      serverAddress: serverAddress,
+                      timezoneIdentifier: defaults.string(forKey: DefaultsKey.connectionTimezone)
+                  )
             else {
                 return
             }
-            let baseURL = try APIClient.validatedBaseURL(serverAddress)
-            let installationID = try keychain.installationID()
-            let timezoneIdentifier = connectionTimezoneIdentifier
-                ?? AppDate.legacyTimezoneIdentifier
-            if connectionTimezoneIdentifier == nil {
-                connectionTimezoneIdentifier = timezoneIdentifier
-                defaults.set(timezoneIdentifier, forKey: DefaultsKey.connectionTimezone)
-            }
-            await coordinator.configure(
-                SyncConfiguration(
-                    baseURL: baseURL,
-                    credential: credential,
-                    installationID: installationID,
-                    timezoneIdentifier: timezoneIdentifier
-                )
-            )
+            rememberConnection(configuration)
+            await coordinator.configure(configuration)
             isPaired = true
             if defaults.bool(forKey: DefaultsKey.privateShareCleanupPending) {
                 // Server rotation/revocation may have invalidated the persisted URL.
@@ -246,7 +235,7 @@ final class AppModel: ObservableObject {
             return
         }
         guard let coordinator,
-              let configuration = Self.launchConfiguration(
+              let configuration = try? Self.storedConfiguration(
                   keychain: keychain,
                   serverAddress: defaults.string(forKey: DefaultsKey.serverAddress) ?? serverAddress,
                   timezoneIdentifier: defaults.string(forKey: DefaultsKey.connectionTimezone)
@@ -708,19 +697,22 @@ final class AppModel: ObservableObject {
         timezoneIdentifier: String,
         coordinator: SyncCoordinator
     ) async throws {
-        try keychain.saveCredential(credential)
-        defaults.set(baseURL.absoluteString, forKey: DefaultsKey.serverAddress)
-        defaults.set(timezoneIdentifier, forKey: DefaultsKey.connectionTimezone)
-        serverAddress = baseURL.absoluteString
-        connectionTimezoneIdentifier = timezoneIdentifier
-        await coordinator.configure(
-            SyncConfiguration(
-                baseURL: baseURL,
-                credential: credential,
-                installationID: installationID,
-                timezoneIdentifier: timezoneIdentifier
+        let configuration = SyncConfiguration(
+            baseURL: baseURL,
+            credential: credential,
+            installationID: installationID,
+            timezoneIdentifier: timezoneIdentifier
+        )
+        // A cold launch can restore the connection even if these preferences never persist.
+        try keychain.saveCredential(
+            credential,
+            metadata: KeychainStore.ConnectionMetadata(
+                serverAddress: configuration.baseURL.absoluteString,
+                timezoneIdentifier: configuration.timezoneIdentifier
             )
         )
+        rememberConnection(configuration)
+        await coordinator.configure(configuration)
         isPaired = true
         invalidateStoredPrivateShareURL()
         try? cleanupPrivateShareURL()
@@ -729,6 +721,13 @@ final class AppModel: ObservableObject {
             await registerObservers()
             await syncNow()
         }
+    }
+
+    private func rememberConnection(_ configuration: SyncConfiguration) {
+        serverAddress = configuration.baseURL.absoluteString
+        connectionTimezoneIdentifier = configuration.timezoneIdentifier
+        defaults.set(serverAddress, forKey: DefaultsKey.serverAddress)
+        defaults.set(configuration.timezoneIdentifier, forKey: DefaultsKey.connectionTimezone)
     }
 
     private func clearPendingPairing() {
@@ -877,23 +876,22 @@ final class AppModel: ObservableObject {
         store.clear(ifUnchangedSince: revision)
     }
 
-    private static func launchConfiguration(
+    private static func storedConfiguration(
         keychain: KeychainStore,
         serverAddress: String,
         timezoneIdentifier: String?
-    ) -> SyncConfiguration? {
-        guard !serverAddress.isEmpty else { return nil }
-        do {
-            guard let credential = try keychain.credential() else { return nil }
-            return SyncConfiguration(
-                baseURL: try APIClient.validatedBaseURL(serverAddress),
-                credential: credential,
-                installationID: try keychain.installationID(),
-                timezoneIdentifier: AppDate.resolvedTimezoneIdentifier(timezoneIdentifier)
+    ) throws -> SyncConfiguration? {
+        guard let connection = try keychain.connection() else { return nil }
+        let address = connection.metadata?.serverAddress ?? serverAddress
+        guard !address.isEmpty else { return nil }
+        return SyncConfiguration(
+            baseURL: try APIClient.validatedBaseURL(address),
+            credential: connection.credential,
+            installationID: try keychain.installationID(),
+            timezoneIdentifier: AppDate.resolvedTimezoneIdentifier(
+                connection.metadata?.timezoneIdentifier ?? timezoneIdentifier
             )
-        } catch {
-            return nil
-        }
+        )
     }
 
     private func refreshAfterForeground() async {

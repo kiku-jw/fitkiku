@@ -1002,31 +1002,56 @@ final class APIClientTests: XCTestCase {
     }
 
     @MainActor
-    func testRestoredConnectionKeepsItsTimezoneAfterSystemTimezoneChanges() async throws {
+    func testColdObserverUnlockAndRestoreKeepTimezoneWhenPairingDefaultsAreLost() async throws {
         let harness = try makeModelHarness(systemTimezoneIdentifier: "Europe/Paris")
         defer { harness.cleanup() }
 
         await harness.model.loadPairingInput(agentLink(token: validToken))
         await harness.model.approveAgentPairing()
-        await harness.model.requestHealthAccess()
+        XCTAssertTrue(harness.model.isPaired)
+
+        // Model a stop after the Keychain write, before preferences persisted.
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: harness.suiteName))
+        defaults.removeObject(forKey: "healthkit.server-address")
+        defaults.removeObject(forKey: "healthkit.connection-timezone")
+        defaults.set(true, forKey: "healthkit.access-requested")
+        let protectedData = ProtectedDataAvailabilityProbe(true)
+        harness.health.setSyntheticSteps(1200)
 
         let restartedModel = AppModel(
-            defaults: try XCTUnwrap(UserDefaults(suiteName: harness.suiteName)),
+            defaults: defaults,
             keychain: harness.keychain,
             transport: harness.transport,
             healthReader: harness.health,
             outbox: try ProtectedOutbox(directory: harness.outboxDirectory),
             stateStore: SyncStateStore(suiteName: harness.suiteName),
-            installHealthObserversAtLaunch: false,
-            protectedDataAvailable: { true },
+            protectedDataAvailable: { protectedData.isAvailable() },
             systemTimezoneIdentifier: { "America/Toronto" }
         )
 
+        await harness.health.triggerObserver()
+        let coldTimezones = await harness.transport.snapshotTimezones()
+        XCTAssertEqual(coldTimezones, ["Europe/Paris", "Europe/Paris"])
+
+        protectedData.setAvailable(false)
+        harness.health.setSyntheticSteps(1300)
+        await harness.health.triggerObserver()
+        XCTAssertTrue(defaults.bool(forKey: "healthkit.deferred-observer-sync"))
+
+        protectedData.setAvailable(true)
+        await restartedModel.retryDeferredObserverSyncAfterUnlock()
+        let unlockedTimezones = await harness.transport.snapshotTimezones()
+        XCTAssertEqual(unlockedTimezones, Array(repeating: "Europe/Paris", count: 4))
+        XCTAssertFalse(defaults.bool(forKey: "healthkit.deferred-observer-sync"))
+
         await restartedModel.restore()
 
+        XCTAssertTrue(restartedModel.isPaired)
+        XCTAssertEqual(restartedModel.serverAddress, "https://fitkiku.example")
         XCTAssertEqual(restartedModel.connectionTimezoneIdentifier, "Europe/Paris")
+        XCTAssertEqual(defaults.string(forKey: "healthkit.connection-timezone"), "Europe/Paris")
         let timezones = await harness.transport.snapshotTimezones()
-        XCTAssertFalse(timezones.isEmpty)
+        XCTAssertGreaterThan(timezones.count, unlockedTimezones.count)
         XCTAssertTrue(timezones.allSatisfy { $0 == "Europe/Paris" })
     }
 
@@ -1196,6 +1221,8 @@ final class APIClientTests: XCTestCase {
         let counts = await transport.counts()
         XCTAssertEqual(counts.ingest, 2)
         XCTAssertEqual(counts.status, 0)
+        let timezones = await transport.snapshotTimezones()
+        XCTAssertEqual(timezones, Array(repeating: AppDate.legacyTimezoneIdentifier, count: 2))
         XCTAssertEqual(readsAfterObserver, 2)
         XCTAssertFalse(model.isSyntheticDemo)
     }
