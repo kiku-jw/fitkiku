@@ -10,10 +10,17 @@ final class FitKikuAppDelegate: NSObject, UIApplicationDelegate {
     override init() {
         let isUnitTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         #if DEBUG
-        if let scenario = DemoScenario.from(environment: ProcessInfo.processInfo.environment) {
-            model = AppModel.syntheticDemo(scenario)
-        } else {
-            model = AppModel(installHealthObserversAtLaunch: !isUnitTest)
+        do {
+            let environment = ProcessInfo.processInfo.environment
+            if let identifier = try AppModel.unitTestHostIdentifier(environment: environment) {
+                model = AppModel.isolatedUnitTestHost(identifier: identifier)
+            } else if let scenario = DemoScenario.from(environment: environment) {
+                model = AppModel.syntheticDemo(scenario)
+            } else {
+                model = AppModel(installHealthObserversAtLaunch: !isUnitTest)
+            }
+        } catch {
+            fatalError("Invalid isolated unit test host identifier")
         }
         #else
         model = AppModel(installHealthObserversAtLaunch: !isUnitTest)
@@ -21,6 +28,9 @@ final class FitKikuAppDelegate: NSObject, UIApplicationDelegate {
         super.init()
     }
 
+    func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
+        Task { await model.retryDeferredObserverSyncAfterUnlock() }
+    }
 }
 
 @main

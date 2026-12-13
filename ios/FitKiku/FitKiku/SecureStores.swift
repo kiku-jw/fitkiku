@@ -18,6 +18,11 @@ enum SecureStoreError: LocalizedError {
 }
 
 struct KeychainStore: Sendable {
+    struct ConnectionMetadata: Codable {
+        let serverAddress: String
+        let timezoneIdentifier: String
+    }
+
     private let service: String
     private let credentialAccount = "healthkit-device-credential"
     private let installationAccount = "healthkit-installation-id"
@@ -40,8 +45,31 @@ struct KeychainStore: Sendable {
         try load(account: credentialAccount)
     }
 
-    func saveCredential(_ credential: String) throws {
-        try save(credential, account: credentialAccount)
+    func connection() throws -> (credential: String, metadata: ConnectionMetadata?)? {
+        let request = query(account: credentialAccount).merging([
+            kSecReturnData as String: true,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]) { _, new in new }
+        guard let result = try copyMatching(request) else { return nil }
+        guard let attributes = result as? [String: Any],
+              let data = attributes[kSecValueData as String] as? Data,
+              let credential = String(data: data, encoding: .utf8)
+        else { throw SecureStoreError.invalidStoredValue }
+
+        // Older items contain only the credential in kSecValueData.
+        guard let metadata = attributes[kSecAttrGeneric as String] as? Data, !metadata.isEmpty else {
+            return (credential, nil)
+        }
+        guard let connection = try? JSONDecoder().decode(ConnectionMetadata.self, from: metadata) else {
+            throw SecureStoreError.invalidStoredValue
+        }
+        return (credential, connection)
+    }
+
+    func saveCredential(_ credential: String, metadata: ConnectionMetadata? = nil) throws {
+        let data = try metadata.map { try JSONEncoder().encode($0) } ?? Data()
+        try save(credential, account: credentialAccount, generic: data)
     }
 
     func deleteCredential() throws {
@@ -68,14 +96,15 @@ struct KeychainStore: Sendable {
         }
     }
 
-    private func save(_ value: String, account: String) throws {
+    private func save(_ value: String, account: String, generic: Data? = nil) throws {
         guard let data = value.data(using: .utf8) else {
             throw SecureStoreError.invalidStoredValue
         }
-        let attributes: [String: Any] = [
+        var attributes: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
         ]
+        if let generic { attributes[kSecAttrGeneric as String] = generic }
         let updateStatus = SecItemUpdate(
             query(account: account) as CFDictionary,
             attributes as CFDictionary
@@ -98,6 +127,14 @@ struct KeychainStore: Sendable {
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]) { _, new in new }
+        guard let result = try copyMatching(request) else { return nil }
+        guard let data = result as? Data, let value = String(data: data, encoding: .utf8) else {
+            throw SecureStoreError.invalidStoredValue
+        }
+        return value
+    }
+
+    private func copyMatching(_ request: [String: Any]) throws -> CFTypeRef? {
         var result: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &result)
         if status == errSecItemNotFound {
@@ -106,10 +143,8 @@ struct KeychainStore: Sendable {
         guard status == errSecSuccess else {
             throw SecureStoreError.keychain(status)
         }
-        guard let data = result as? Data, let value = String(data: data, encoding: .utf8) else {
-            throw SecureStoreError.invalidStoredValue
-        }
-        return value
+        guard let result else { throw SecureStoreError.invalidStoredValue }
+        return result
     }
 
     private func query(account: String) -> [String: Any] {
@@ -152,6 +187,53 @@ actor SyncStateStore {
     private func loadAll() -> [String: ConfirmedDayState] {
         guard let data = defaults.data(forKey: storageKey) else { return [:] }
         return (try? CanonicalJSON.decoder().decode([String: ConfirmedDayState].self, from: data)) ?? [:]
+    }
+}
+
+final class DeferredObserverSyncStore: @unchecked Sendable {
+    private let lock = NSLock()
+    private let defaults: UserDefaults
+    private let storageKey: String
+    // In-memory ordering only; persistent storage remains a health-free boolean.
+    private var revision: UInt64 = 0
+
+    init(
+        defaults: UserDefaults = .standard,
+        storageKey: String = "healthkit.deferred-observer-sync"
+    ) {
+        self.defaults = defaults
+        self.storageKey = storageKey
+    }
+
+    func isPending() -> Bool {
+        lock.withLock { defaults.bool(forKey: storageKey) }
+    }
+
+    func pendingRevision() -> UInt64? {
+        lock.withLock { defaults.bool(forKey: storageKey) ? revision : nil }
+    }
+
+    @discardableResult
+    func markPending() -> UInt64 {
+        lock.withLock {
+            revision &+= 1
+            defaults.set(true, forKey: storageKey)
+            return revision
+        }
+    }
+
+    func clear(ifUnchangedSince expectedRevision: UInt64) {
+        lock.withLock {
+            guard revision == expectedRevision else { return }
+            defaults.removeObject(forKey: storageKey)
+        }
+    }
+
+    func clear() {
+        lock.withLock {
+            revision &+= 1
+            defaults.removeObject(forKey: storageKey)
+        }
     }
 }
 
