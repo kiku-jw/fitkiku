@@ -6,6 +6,9 @@
 
 [Download FitKiku on the App Store](https://apps.apple.com/app/id6801516904)
 
+[Watch the 22-second film](https://kikuai.dev/fitkiku/#fitkiku-film), in English or Russian. It is an
+illustration with example values, not a recording of the app.
+
 FitKiku lets the AI you already use take your recent Steps and Sleep into
 account. Its native iPhone app privately delivers those two read-only
 categories to ChatGPT or another AI that can open links, after explicit user
