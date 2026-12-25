@@ -9,6 +9,7 @@ struct ContentView: View {
     @Environment(\.requestReview) private var requestReview
     @ObservedObject var model: AppModel
     @State private var showSettings = false
+    @AccessibilityFocusState private var errorFocused: Bool
     @State private var showDeliveryDetails: Bool
     @State private var copiedSetupPrompt = false
     @ScaledMetric(relativeTo: .body) private var minimumControlHeight = 44
@@ -37,6 +38,7 @@ struct ContentView: View {
                             }
                         }
                         feedback
+                            .id("feedback")
                         #if DEBUG
                         if model.demoScrollTarget != nil {
                             Color.clear.frame(height: 240).accessibilityHidden(true)
@@ -49,6 +51,11 @@ struct ContentView: View {
                 }
                 .background(Color(.systemGroupedBackground))
                 .scrollDismissesKeyboard(.interactively)
+                .onChange(of: model.errorMessage) { _, error in
+                    guard error != nil, !showSettings else { return }
+                    proxy.scrollTo("feedback", anchor: .bottom)
+                    errorFocused = true
+                }
                 .task {
                     guard let target = model.demoScrollTarget else { return }
                     proxy.scrollTo(target, anchor: .top)
@@ -487,16 +494,30 @@ struct ContentView: View {
         }
     }
 
+    private var hasSummaryData: Bool {
+        [model.today, model.yesterday].compactMap { $0 }.contains { day in
+            day.steps != nil || !day.sleepIntervals.isEmpty
+                || day.stepsCoverage != .unknown || day.sleepCoverage != .unknown
+        }
+    }
+
     @ViewBuilder
     private var summaries: some View {
         card {
             VStack(alignment: .leading, spacing: 14) {
                 Text("On this iPhone")
                     .font(.headline)
-                CompactDaySummaryRow(title: "Today", summary: model.today)
-                Divider()
-                CompactDaySummaryRow(title: "Yesterday", summary: model.yesterday)
-                    .id("yesterday")
+                if !hasSummaryData {
+                    Label("No Health summary is available yet", systemImage: "clock")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.fitKikuSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    CompactDaySummaryRow(title: "Today", summary: model.today)
+                    Divider()
+                    CompactDaySummaryRow(title: "Yesterday", summary: model.yesterday)
+                        .id("yesterday")
+                }
             }
             .id("summaries")
         }
@@ -615,6 +636,7 @@ struct ContentView: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                 }
                 .foregroundStyle(.red)
+                .accessibilityFocused($errorFocused)
                 .accessibilityLabel(
                     Text(
                         String(
