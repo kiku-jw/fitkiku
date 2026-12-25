@@ -51,7 +51,7 @@ struct ContentView: View {
                 }
                 .background(Color(.systemGroupedBackground))
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: model.errorMessage) { _, error in
+                .onChange(of: model.errorMessage, initial: true) { _, error in
                     guard error != nil, !showSettings else { return }
                     proxy.scrollTo("feedback", anchor: .bottom)
                     errorFocused = true
