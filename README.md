@@ -4,24 +4,18 @@
 
 <img src="ios/FitKiku/FitKiku/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="160" alt="FitKiku app icon">
 
-[Download FitKiku on the App Store](https://apps.apple.com/app/id6801516904)
+FitKiku is an iPhone app for sharing daily step and sleep summaries with a compatible AI agent. Review the destination and decide what to share on your phone.
 
-[Watch the 22-second film](https://kikuai.dev/fitkiku/#fitkiku-film), in English or Russian. It is an
-illustration with example values, not a recording of the app.
+[Check your region and agent compatibility](https://kikuai.dev/fitkiku/#check) · [Download on the App Store](https://apps.apple.com/app/apple-store/id6801516904?pt=129302835&ct=github-fitkiku&mt=8)
 
-FitKiku lets the AI you already use take your recent Steps and Sleep into
-account. Its native iPhone app privately delivers those two read-only
-categories to ChatGPT or another AI that can open links, after explicit user
-approval.
+## Before you connect
 
-FitKiku remains a separate data product. It is not an AI coach, does not expose
-everything in Apple Health, and does not promise real-time delivery.
+- **App Store 1.0** uses a Pair Link from a compatible agent. Review the destination, the read-only categories and the retention notice on your iPhone before deciding whether to approve.
+- **Source candidate 1.1** adds an app-created, revocable private link and a prepared message. These steps require a local build.
 
-The current product reads only daily Steps and Sleep. Released version 1.0
-supports explicit agent pairing, visible delivery freshness, revocation, and
-anonymous in-app account deletion without modifying Apple Health. The next 1.1
-source candidate replaces the normal pairing ceremony with one app-created,
-private, revocable link and a prepared message for the user's AI.
+Missing values stay unknown. Delivery can be delayed. Keep private links out of screenshots, support requests and public issues.
+
+[Watch the 22-second film](https://kikuai.dev/fitkiku/#fitkiku-film) in English or Russian. The film illustrates the process with sample values.
 
 ## Current status
 
@@ -53,7 +47,7 @@ Proved so far:
 - background work requests HealthKit's earliest supported opportunity but is
   bounded to two local days, one upload attempt per day, and an exactly-once
   completion deadline;
-- 74 deterministic simulator tests in both English and Russian for pairing,
+- simulator tests in English and Russian for pairing,
   private-link rotation and revocation, storage, canonical JSON, retries,
   coverage, freshness, cold launch, and malformed responses;
 - a real owner-iPhone foreground catch-up from stale state through current
@@ -77,7 +71,7 @@ The iPhone companion is intended to remain free. An optional managed hosted
 gateway is a later validation candidate, not a currently available service;
 this repository contains no checkout or active subscription flow.
 
-## Connect ChatGPT
+## Connect ChatGPT from a 1.1 source build
 
 In the 1.1 source candidate, the normal flow happens inside the iPhone app:
 
@@ -157,10 +151,10 @@ fixed server-first window was closed without enough elapsed evidence;
 unattended regularity remains inconclusive and stays in the validation list
 above rather than being presented as guaranteed.
 
-The next 1.1 (4) source candidate passes 74/74 Simulator tests in English and
-74/74 in Russian. Its exact production deployment, physical ordinary-ChatGPT
-fetch/revoke sequence, signed archive, upload, Apple review, and release remain
-separate gates.
+An earlier check of 1.1 (4) passed 74/74 Simulator tests in English and
+74/74 in Russian. The suite has grown since that check. Production deployment,
+a physical ChatGPT fetch and revocation test, a signed archive, upload,
+Apple review and release each need separate verification.
 
 The 1.0 connection flow uses the registered `fitkiku-health://` custom URL
 scheme. The client also parses a future exact
