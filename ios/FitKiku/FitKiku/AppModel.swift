@@ -872,8 +872,6 @@ extension AppModel {
             errorMessage = String(localized: "This Pair Link has expired. Ask your agent for a new link.")
         case .healthEmpty:
             healthAccessRequested = true
-            today = Self.emptySummary(localDate: "2026-04-08")
-            yesterday = Self.emptySummary(localDate: "2026-04-07")
             statusMessage = String(localized: "No Apple Health summary is available yet. Missing data stays Unknown.")
         }
     }
@@ -920,17 +918,6 @@ extension AppModel {
             missingLocalDates: partial ? ["2026-04-06"] : [],
             dataFreshness: freshness,
             canDeleteAccount: true
-        )
-    }
-
-    private static func emptySummary(localDate: String) -> DaySummary {
-        DaySummary(
-            localDate: localDate,
-            steps: nil,
-            stepsCoverage: .unknown,
-            sleepIntervals: [],
-            sleepCoverage: .unknown,
-            sources: []
         )
     }
 

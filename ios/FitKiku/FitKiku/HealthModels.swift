@@ -131,6 +131,11 @@ struct DaySummary: Codable, Hashable, Sendable {
         HealthCoverage(steps: stepsCoverage, sleep: sleepCoverage)
     }
 
+    var hasSummaryData: Bool {
+        steps != nil || !sleepIntervals.isEmpty
+            || stepsCoverage != .unknown || sleepCoverage != .unknown
+    }
+
     var normalized: DaySummary {
         let canonicalIntervals = sleepIntervals.map { interval in
             guard let start = AppDate.parseTimestamp(interval.start),

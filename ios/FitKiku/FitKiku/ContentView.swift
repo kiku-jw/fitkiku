@@ -495,10 +495,7 @@ struct ContentView: View {
     }
 
     private var hasSummaryData: Bool {
-        [model.today, model.yesterday].compactMap { $0 }.contains { day in
-            day.steps != nil || !day.sleepIntervals.isEmpty
-                || day.stepsCoverage != .unknown || day.sleepCoverage != .unknown
-        }
+        model.today?.hasSummaryData == true || model.yesterday?.hasSummaryData == true
     }
 
     @ViewBuilder

@@ -4,6 +4,35 @@ import XCTest
 @testable import FitKiku
 
 final class DaySummaryTests: XCTestCase {
+    func testSummaryDistinguishesUnknownDaysFromZeroStepsAndPartialData() {
+        func day(
+            steps: Int? = nil,
+            stepsCoverage: CoverageState = .unknown,
+            intervals: [SleepIntervalPayload] = [],
+            sleepCoverage: CoverageState = .unknown
+        ) -> DaySummary {
+            DaySummary(
+                localDate: "2026-04-08",
+                steps: steps,
+                stepsCoverage: stepsCoverage,
+                sleepIntervals: intervals,
+                sleepCoverage: sleepCoverage,
+                sources: []
+            )
+        }
+
+        XCTAssertFalse(day().hasSummaryData)
+        XCTAssertTrue(day(steps: 0).hasSummaryData)
+        XCTAssertTrue(day(stepsCoverage: .partial).hasSummaryData)
+        XCTAssertTrue(day(sleepCoverage: .complete).hasSummaryData)
+        let sleep = SleepIntervalPayload(
+            start: "2026-04-07T21:00:00Z",
+            end: "2026-04-08T05:00:00Z",
+            category: .core
+        )
+        XCTAssertTrue(day(intervals: [sleep]).hasSummaryData)
+    }
+
     func testPublicProductLinksUseHTTPSAndExpectedHosts() throws {
         XCTAssertEqual(Set(FitKikuLinks.all.compactMap(\.scheme)), ["https"])
         XCTAssertEqual(FitKikuLinks.appStore.host, "apps.apple.com")
