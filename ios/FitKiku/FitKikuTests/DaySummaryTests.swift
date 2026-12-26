@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import UIKit
 import XCTest
 @testable import FitKiku
 
@@ -195,6 +196,7 @@ final class DaySummaryTests: XCTestCase {
         XCTAssertTrue(snapshot.sleepIntervals.isEmpty)
     }
 
+    @MainActor
     func testConsentDisclosureNamesAggregateAndLocalIntervalBoundary() throws {
         let key =
             "After Apple Health permission and sync, FitKiku sends this server daily Steps, asleep minutes, coverage, and Health source details. "
@@ -204,10 +206,11 @@ final class DaySummaryTests: XCTestCase {
         let english = englishBundle.localizedString(forKey: key, value: nil, table: nil)
         let russian = russianBundle.localizedString(forKey: key, value: nil, table: nil)
 
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         XCTAssertTrue(english.contains("asleep minutes"))
-        XCTAssertTrue(english.contains("Sleep interval times and categories stay on this iPhone"))
+        XCTAssertTrue(english.contains("Sleep interval times and categories stay on this \(device)"))
         XCTAssertTrue(russian.contains("минутах сна"))
-        XCTAssertTrue(russian.contains("остаются на этом iPhone"))
+        XCTAssertTrue(russian.contains("остаются на этом \(device)"))
     }
 
     func testActivationActionsHaveRussianTranslations() throws {
@@ -230,6 +233,33 @@ final class DaySummaryTests: XCTestCase {
                 "Missing Russian activation copy for \(key)"
             )
         }
+    }
+
+    @MainActor
+    func testPortugueseAndKoreanDisclosuresAndDurationFormats() throws {
+        let key =
+            "After Apple Health permission and sync, FitKiku sends this server daily Steps, asleep minutes, coverage, and Health source details. "
+                + "Sleep interval times and categories stay on this iPhone."
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        let available = Bundle.main.localizations
+        for (locale, minutes, intervals, duration, readOnly) in [
+            ("pt-BR", "minutos de sono", "horários e as categorias", "2 h 15 min", "não pede permissão"),
+            ("ko", "수면 시간(분)", "구간별 시각과 분류", "2시간 15분", "수정할 권한을 요청하지 않습니다"),
+        ] {
+            XCTAssertEqual(Bundle.preferredLocalizations(from: available, forPreferences: [locale, "en"]).first, locale)
+            let bundle = try localizedBundle(language: locale)
+            let consent = bundle.localizedString(forKey: key, value: nil, table: nil)
+            XCTAssertTrue(consent.contains(minutes))
+            XCTAssertTrue(consent.contains(intervals))
+            XCTAssertTrue(consent.contains(device))
+            let format = bundle.localizedString(forKey: "%@ h %@ min", value: nil, table: nil)
+            XCTAssertEqual(String(format: format, "2", "15"), duration)
+            let purpose = bundle.localizedString(forKey: "NSHealthUpdateUsageDescription", value: nil, table: "InfoPlist")
+            XCTAssertTrue(purpose.contains(readOnly))
+        }
+        XCTAssertFalse(available.contains("pt"))
+        XCTAssertFalse(available.contains("pt-PT"))
+        XCTAssertEqual(Bundle.preferredLocalizations(from: available, forPreferences: ["en", "pt-PT"]).first, "en")
     }
 
     private func localizedBundle(language: String) throws -> Bundle {

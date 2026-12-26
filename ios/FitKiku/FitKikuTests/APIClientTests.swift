@@ -1358,26 +1358,84 @@ final class APIClientTests: XCTestCase {
         XCTAssertTrue(message.contains(shareURL.absoluteString))
         XCTAssertTrue(message.contains("data_freshness"))
         XCTAssertTrue(message.contains("latest_local_date"))
-        XCTAssertTrue(
-            message.contains("normal HTTPS JSON URL")
-                || message.contains("обычная HTTPS-ссылка с JSON")
-        )
-        XCTAssertTrue(
-            message.contains("none is required")
-                || message.contains("они не нужны")
-        )
-        XCTAssertTrue(
-            message.contains("again before each such answer")
-                || message.contains("заново перед каждым таким ответом")
-        )
-        XCTAssertTrue(
-            message.contains("unknown, never as zero")
-                || message.contains("неизвестными, а не нулевыми")
-        )
-        XCTAssertTrue(
-            message.contains("Never repeat or expose the private URL")
-                || message.contains("Никогда не повторяй и не показывай приватную ссылку")
-        )
+        let translatedRules = [
+            "pt-BR": [
+                "URL HTTPS comum que retorna JSON",
+                "eles não são necessários",
+                "de novo antes de cada resposta",
+                "desconhecidas, nunca como zero",
+                "Nunca repita nem divulgue a URL privada",
+            ],
+            "ko": [
+                "JSON을 반환하는 일반 HTTPS URL",
+                "필요하지 않으므로 찾지 마세요",
+                "답변할 때마다 먼저 다시 여세요",
+                "절대 0으로 간주하지 마세요",
+                "비공개 URL을 절대로 반복하거나 공개하지 마세요",
+            ],
+            "ja": [
+                "通常のHTTPS URL",
+                "接続リンクは不要",
+                "毎回そのような回答の前に",
+                "決してゼロとみなさない",
+                "非公開URLを繰り返したり、公開したりしない",
+            ],
+            "uk": [
+                "звичайне HTTPS-посилання на JSON",
+                "вони не потрібні",
+                "знову перед кожною такою відповіддю",
+                "ніколи не прирівнюй їх до нуля",
+                "Ніколи не повторюй і не розкривай приватне посилання",
+            ],
+            "es": [
+                "URL HTTPS normal",
+                "no hacen falta",
+                "de nuevo antes de cada respuesta",
+                "desconocidas, nunca como cero",
+                "Nunca repitas ni reveles la URL privada",
+            ],
+            "de": [
+                "normale HTTPS-URL",
+                "Beides ist nicht nötig",
+                "erneut vor jeder solchen Antwort",
+                "unbekannt, niemals als null",
+                "Wiederhole oder zeige die private URL niemals",
+            ],
+            "fr": [
+                "URL HTTPS ordinaire",
+                "ils sont inutiles",
+                "à nouveau avant chaque réponse",
+                "inconnues, jamais comme nulles",
+                "Ne répète et ne divulgue jamais l’URL privée",
+            ],
+        ]
+        if let language = Bundle.main.preferredLocalizations.first,
+           let rules = translatedRules[language] {
+            for rule in rules {
+                XCTAssertTrue(message.contains(rule), "Missing prompt rule for \(language): \(rule)")
+            }
+        } else {
+            XCTAssertTrue(
+                message.contains("normal HTTPS JSON URL")
+                    || message.contains("обычная HTTPS-ссылка с JSON")
+            )
+            XCTAssertTrue(
+                message.contains("none is required")
+                    || message.contains("они не нужны")
+            )
+            XCTAssertTrue(
+                message.contains("again before each such answer")
+                    || message.contains("заново перед каждым таким ответом")
+            )
+            XCTAssertTrue(
+                message.contains("unknown, never as zero")
+                    || message.contains("неизвестными, а не нулевыми")
+            )
+            XCTAssertTrue(
+                message.contains("Never repeat or expose the private URL")
+                    || message.contains("Никогда не повторяй и не показывай приватную ссылку")
+            )
+        }
         XCTAssertFalse(message.contains("Paste a Pair Link"))
         XCTAssertFalse(message.contains("Вставь ссылку подключения"))
     }

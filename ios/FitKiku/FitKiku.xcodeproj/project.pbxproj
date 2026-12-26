@@ -54,6 +54,13 @@
 		20000000000000000000000E /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		200000000000000000000012 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		200000000000000000000013 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		200000000000000000000018 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		20000000000000000000001A /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "ko"; path = ko.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		200000000000000000000019 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = pt-BR.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		200000000000000000000017 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		200000000000000000000016 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		200000000000000000000015 /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		200000000000000000000014 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		210000000000000000000001 /* APIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClientTests.swift; sourceTree = "<group>"; };
 		210000000000000000000002 /* CanonicalJSONTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalJSONTests.swift; sourceTree = "<group>"; };
 		210000000000000000000003 /* DaySummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaySummaryTests.swift; sourceTree = "<group>"; };
@@ -174,7 +181,7 @@
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
-			knownRegions = (en, ru, Base);
+			knownRegions = (en, ru, ja, uk, es, de, fr, "pt-BR", ko, Base);
 			mainGroup = 700000000000000000000001;
 			productRefGroup = 700000000000000000000004 /* Products */;
 			projectDirPath = "";
@@ -225,6 +232,13 @@
 			children = (
 				200000000000000000000012 /* en */,
 				200000000000000000000013 /* ru */,
+				200000000000000000000018 /* fr */,
+				20000000000000000000001A /* ko */,
+				200000000000000000000019 /* pt-BR */,
+				200000000000000000000017 /* de */,
+				200000000000000000000016 /* es */,
+				200000000000000000000015 /* uk */,
+				200000000000000000000014 /* ja */,
 			);
 			name = InfoPlist.strings;
 			sourceTree = "<group>";
@@ -272,7 +286,7 @@
 			SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 			SWIFT_STRICT_CONCURRENCY = complete;
 			SWIFT_VERSION = 6.0;
-			TARGETED_DEVICE_FAMILY = 1;
+			TARGETED_DEVICE_FAMILY = "1,2";
 		}; name = Debug; };
 		C00000000000000000000004 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
 			ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -289,7 +303,7 @@
 			SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 			SWIFT_STRICT_CONCURRENCY = complete;
 			SWIFT_VERSION = 6.0;
-			TARGETED_DEVICE_FAMILY = 1;
+			TARGETED_DEVICE_FAMILY = "1,2";
 		}; name = Release; };
 		C00000000000000000000005 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
 			BUNDLE_LOADER = "$(TEST_HOST)";
@@ -302,7 +316,7 @@
 			SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 			SWIFT_STRICT_CONCURRENCY = complete;
 			SWIFT_VERSION = 6.0;
-			TARGETED_DEVICE_FAMILY = 1;
+			TARGETED_DEVICE_FAMILY = "1,2";
 			TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FitKiku.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FitKiku";
 		}; name = Debug; };
 		C00000000000000000000006 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
@@ -316,7 +330,7 @@
 			SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 			SWIFT_STRICT_CONCURRENCY = complete;
 			SWIFT_VERSION = 6.0;
-			TARGETED_DEVICE_FAMILY = 1;
+			TARGETED_DEVICE_FAMILY = "1,2";
 			TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FitKiku.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FitKiku";
 		}; name = Release; };
 /* End XCBuildConfiguration section */

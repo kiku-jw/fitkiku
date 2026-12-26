@@ -1,0 +1,2 @@
+"NSHealthShareUsageDescription" = "FitKikuは歩数と睡眠を読み出し、承認したエージェントが最近の日ごとの概要を使えるようにします。";
+"NSHealthUpdateUsageDescription" = "FitKikuはヘルスケアにデータを書き込んだり、変更したりする権限をリクエストしません。";
